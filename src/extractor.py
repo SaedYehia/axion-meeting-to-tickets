@@ -26,7 +26,7 @@ class MeetingExtraction(BaseModel):
 def extract_tickets_from_transcript(transcript: str) -> dict:
     """
     تحليل نص الاجتماع واستخراج المهام بصيغة JSON منظمة باستخدام Gemini API
-    مع ميزة إعادة المحاولة التلقائية عند حدوث ضغط مؤقت على الخوادم (503).
+    مع ميزة إعادة المحاولة التلقائية والتبديل لنموذج احتياطي.
     """
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
@@ -43,11 +43,11 @@ def extract_tickets_from_transcript(transcript: str) -> dict:
     {transcript}
     """
 
-    # قائمة النماذج بالترتيب: الأساسي أولاً، ثم الاحتياطي في حال استمرار الضغط
+    # النماذج المحدثة والمعتمدة في Gemini API لعام 2026
     models_sequence = [
-        "gemini-2.5-flash",
-        "gemini-2.5-flash",
-        "gemini-2.5-flash-lite",
+        "gemini-3.5-flash-lite",
+        "gemini-3.5-flash-lite",
+        "gemini-4-hydrogen",
     ]
 
     last_error = None
@@ -68,12 +68,11 @@ def extract_tickets_from_transcript(transcript: str) -> dict:
         except Exception as e:
             last_error = e
             error_msg = str(e)
-            # إعادة المحاولة فقط في حالات الضغط المؤقت أو انقطاع الاستجابة
-            is_transient = any(
+            is_retryable = any(
                 code in error_msg
-                for code in ["503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED", "500", "INTERNAL"]
+                for code in ["503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED", "500", "INTERNAL", "404", "NOT_FOUND"]
             )
-            if is_transient and attempt < len(models_sequence):
+            if is_retryable and attempt < len(models_sequence):
                 time.sleep(2 * attempt)
                 continue
             raise RuntimeError(f"فشل استخراج المهام بعد {attempt} محاولات: {error_msg}") from e
