@@ -24,7 +24,7 @@ class MeetingExtraction(BaseModel):
     tickets: List[Ticket] = Field(description="قائمة المهام القابلة للتنفيذ المستخرجة من الاجتماع")
 
 
-def _extract_with_groq(transcript: str) -> dict:
+def _extract_with_groq(transcript: str) -> MeetingExtraction:
     """مزود احتياطي فائق السرعة عبر Groq في حال ازدحام خوادم Google Gemini."""
     groq_key = os.getenv("GROQ_API_KEY")
     if not groq_key:
@@ -49,13 +49,12 @@ def _extract_with_groq(transcript: str) -> dict:
         temperature=0.2,
     )
     raw_data = json.loads(chat_completion.choices[0].message.content)
-    validated = MeetingExtraction(**raw_data)
-    return validated.model_dump()
+    return MeetingExtraction(**raw_data)
 
 
-def extract_tickets_from_transcript(transcript: str) -> dict:
+def extract_tickets_from_transcript(transcript: str) -> MeetingExtraction:
     """
-    تحليل نص الاجتماع واستخراج المهام بصيغة JSON منظمة باستخدام Gemini API
+    تحليل نص الاجتماع واستخراج المهام ككائن MeetingExtraction باستخدام Gemini API
     مع التحويل التلقائي الفوري إلى Groq API عند ازدحام خوادم Google (503).
     """
     gemini_key = os.getenv("GEMINI_API_KEY")
@@ -81,7 +80,7 @@ def extract_tickets_from_transcript(transcript: str) -> dict:
                         temperature=0.2,
                     ),
                 )
-                return json.loads(response.text)
+                return MeetingExtraction.model_validate_json(response.text)
             except Exception as e:
                 error_msg = str(e)
                 is_transient = any(
@@ -95,8 +94,7 @@ def extract_tickets_from_transcript(transcript: str) -> dict:
                     break
                 raise RuntimeError(f"خطأ في تحليل البيانات عبر Gemini: {error_msg}") from e
 
-    # التحويل التلقائي إلى Groq عند ازدحام Gemini لضمان استمرارية الخدمة 100%
     try:
         return _extract_with_groq(transcript)
     except Exception as groq_err:
-        raise RuntimeError(f"فشل التحليل عبر المزود الأساسي والاحتياطي: {groq_err}") from groq_err
+        raise RuntimeError(f"فشل التحليل عبر المزود الأساسي والاحتياطي: {groq_err}") from groq
