@@ -1,7 +1,7 @@
 import os
 import json
 import time
-from typing import List, Literal
+from typing import List, Literal, Optional
 from pydantic import BaseModel, Field
 from google import genai
 from google.genai import types
@@ -14,9 +14,14 @@ load_dotenv()
 class Ticket(BaseModel):
     title: str = Field(description="عنوان مختصر وواضح للمهمة البرمجية أو التنظيمية")
     description: str = Field(description="وصف تفصيلي للمطلوب تنفيذه وسياق المهمة من الاجتماع")
-    assignee: str = Field(description="اسم الشخص المسؤول عن المهمة، أو 'غير محدد' إذا لم يُذكر")
-    priority: Literal["عالية", "متوسطة", "منخفضة"] = Field(description="أولوية تنفيذ المهمة")
-    category: str = Field(description="تصنيف المهمة مثل: برمجة، تصميم، اختبار، إدارة")
+    assignee: str = Field(default="غير محدد", description="اسم الشخص المسؤول عن المهمة، أو 'غير محدد' إذا لم يُذكر")
+    priority: Literal["عالية", "متوسطة", "منخفضة"] = Field(default="متوسطة", description="أولوية تنفيذ المهمة")
+    deadline: str = Field(default="غير محدد", description="الموعد النهائي لتسليم المهمة، أو 'غير محدد' إذا لم يُذكر")
+    category: str = Field(default="عام", description="تصنيف المهمة مثل: برمجة، تصميم، اختبار، إدارة")
+
+    def __getattr__(self, item: str):
+        # حماية إضافية: إرجاع قيمة افتراضية لأي حقل إضافي قد تطلبه الواجهة أو Trello
+        return "غير محدد"
 
 
 class MeetingExtraction(BaseModel):
@@ -36,7 +41,8 @@ def _extract_with_groq(transcript: str) -> MeetingExtraction:
         "مطابقة تماماً للمخطط التالي بدون أي نص إضافي:\n"
         '{"summary": "ملخص تنفيذي موجز", "tickets": [{"title": "عنوان المهمة", '
         '"description": "وصف المهمة", "assignee": "المسؤول أو غير محدد", '
-        '"priority": "عالية أو متوسطة أو منخفضة", "category": "التصنيف"}]}'
+        '"priority": "عالية أو متوسطة أو منخفضة", "deadline": "الموعد أو غير محدد", '
+        '"category": "التصنيف"}]}'
     )
 
     chat_completion = groq_client.chat.completions.create(
@@ -60,7 +66,7 @@ def extract_tickets_from_transcript(transcript: str) -> MeetingExtraction:
     gemini_key = os.getenv("GEMINI_API_KEY")
     prompt = f"""
     أنت مدير مشاريع تقني خبير. حلل نص الاجتماع التالي واستخرج منه ملخصاً تنفيذياً
-    وقائمة بجميع المهام البرمجية والتنظيمية القابلة للتنفيذ.
+    وقائمة بجميع المهام البرمجية والتنظيمية القابلة للتنفيذ مع تحديد المسؤول والأولوية والموعد النهائي.
     التزم باللغة العربية الفصحى الواضحة، واجعل عناوين المهام دقيقة ومباشرة.
 
     نص الاجتماع:
