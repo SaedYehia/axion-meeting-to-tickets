@@ -23,7 +23,7 @@ class MeetingExtraction(BaseModel):
     tickets: List[Ticket] = Field(description="قائمة المهام القابلة للتنفيذ المستخرجة من الاجتماع")
 
 
-def extract_tickets(transcript: str) -> dict:
+def extract_tickets_from_transcript(transcript: str) -> dict:
     """
     تحليل نص الاجتماع واستخراج المهام بصيغة JSON منظمة باستخدام Gemini API
     مع ميزة إعادة المحاولة التلقائية عند حدوث ضغط مؤقت على الخوادم (503).
